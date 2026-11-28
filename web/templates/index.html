@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Search</h1>
+  <p class="sub">Point-in-time retrieval for Kalshi economics questions. Only documents published at or before the as-of time are returned.</p>
+
+  <form id="search-form" method="get" action="/" class="{{ 'missing' if missing_query }}" novalidate>
+    <div>
+      <label for="qid">Kalshi question <span class="hint">(one of the 59 labeled questions, or leave blank and type your own)</span></label>
+      <select id="qid" name="qid">
+        <option value="">— type my own question —</option>
+        {% for q in queries %}
+        <option value="{{ q.qid }}" data-query="{{ q.query }}" data-asof="{{ q.as_of[:16] }}" {% if q.qid == qid %}selected{% endif %}>
+          {{ q.qid }}: {{ q.query }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="query">Question text</label>
+      <textarea id="query" name="query" rows="2" placeholder="e.g. Will the unemployment rate rise above 4.3%?">{{ query }}</textarea>
+    </div>
+    <div class="row">
+      <div>
+        <label for="as_of">As of <span class="hint">(UTC)</span></label>
+        <input id="as_of" name="as_of" type="datetime-local" value="{{ as_of }}" required>
+      </div>
+      <div>
+        <label for="system">Retrieval system</label>
+        <select id="system" name="system">
+          {% for key, label in systems.items() %}
+          <option value="{{ key }}" {% if key == system %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="k">Results</label>
+        <input id="k" name="k" type="number" min="1" max="{{ max_results }}" step="1" value="{{ k }}" required>
+      </div>
+    </div>
+    <p id="form-msg" class="form-msg" role="alert" {% if not missing_query %}hidden{% endif %}>
+      Select a Kalshi question from the list or type your own question, then search.
+    </p>
+    <button type="submit">Search</button>
+  </form>
+
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+  {% if hits is not none %}
+  <section class="searchinfo" aria-label="Search details">
+    <dl class="facts">
+      <div><dt>System</dt><dd>{{ systems[system] }}</dd></div>
+      <div><dt>As of</dt><dd>{{ as_of_fmt }}</dd></div>
+      <div><dt>Docs available
+        <span class="tip tip-right">
+          <button type="button" class="tip-btn" aria-label="What does Docs available mean?" aria-describedby="docs-tip">?</button>
+          <span class="tip-body" id="docs-tip" role="tooltip">
+            <span class="tip-p">How many of the {{ total_docs }} documents in the corpus were published at or before the as-of time ({{ as_of_fmt }}). Only these {{ eligible }} can be searched, so no system can return a document from the future.</span>
+            <span class="tip-p">Early-2025 as-of times have only a few documents available, so a search can return fewer results than you asked for.</span>
+          </span>
+        </span>
+      </dt><dd>{{ eligible }} of {{ total_docs }}</dd></div>
+      <div><dt>Results shown</dt><dd>{{ hits|length }}</dd></div>
+    </dl>
+    <dl class="query-used">
+      <dt>Query used</dt>
+      <dd>{% for text, removed in query_parts %}{% if removed %}<s title="removed before searching">{{ text }}</s>{% else %}{{ text }}{% endif %}{% endfor %}</dd>
+      {% if query_has_removed %}<dd class="note">Struck-through dates are removed before searching; the as-of time already limits results to what was published by then.</dd>{% endif %}
+    </dl>
+    {% if leaks %}<p class="error">{{ leaks }} result(s) were published after the as-of time.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if compare %}
+  <section class="compare" aria-label="Compare retrieval systems">
+    {% if compare.ranked %}
+      <h3>How the 4 systems rank on this question</h3>
+      <p class="note">Ranked by NDCG@10 against this question's relevance grades{% if labels and labels.edited %} (the original question's grades, see the note below){% endif %}. Click a row to see that system's results.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>System</th><th class="num">NDCG@10</th><th class="num">P@10</th><th class="num">Grade-2 found</th></tr></thead>
+          <tbody>
+          {% for r in compare.ranked %}
+            <tr class="click {{ 'current' if r.system == system }}" data-href="{{ r.href }}">
+              <td>{{ r.place }}</td>
+              <td><a class="rowlink" href="{{ r.href }}">{{ systems[r.system] }}{% if r.system == system %}<span class="tag">SHOWING</span>{% endif %}</a></td>
+              <td class="num {{ 'best' if r.best }}">{{ "%.3f"|format(r.ndcg10) }}</td>
+              <td class="num">{{ "%.2f"|format(r.p10) }}</td>
+              <td class="num">{{ r.top_found }}/{{ r.top }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Systems with equal NDCG@10 share a place. Scores are always based on each system's top 10 results, however many results you choose to show below.</p>
+    {% else %}
+      <h3>What each system returns</h3>
+      <p class="note">This question has no relevance grades, so the systems can't be scored or ranked; these are each system's top 3. Click a card to see its full results.</p>
+      <div class="grid4">
+        {% for c in compare.cards %}
+        <a class="syscard {{ 'current' if c.system == system }}" href="{{ c.href }}">
+          <b>{{ systems[c.system] }}{% if c.system == system %}<span class="tag">SHOWING</span>{% endif %}</b>
+          {% if c.top %}
+          <ol>{% for t in c.top %}<li>{{ t }}</li>{% endfor %}</ol>
+          {% else %}<span class="note">No results.</span>{% endif %}
+        </a>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <h4>Top-10 overlap</h4>
+    <p class="note">How many of the same documents two systems put in their top 10. High numbers mean the systems mostly agree.</p>
+    <div class="table-wrap overlap">
+      <table>
+        <thead><tr><th></th>{% for b in systems %}<th class="num">{{ b }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for a in systems %}
+          <tr>
+            <th scope="row">{{ a }}</th>
+            {% for b in systems %}{% set o = compare.overlap[a][b] %}
+            {% if o is none %}<td class="num no">—</td>
+            {% else %}<td class="num lvl{{ (o.shared * 4 // o.of) if o.of else 0 }}">{{ o.shared }} / {{ o.of }}</td>{% endif %}
+            {% endfor %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if hits is not none %}
+    <h2 class="results-head">Results from {{ systems[system] }}</h2>
+
+    {% if labels %}
+      {% if labels.edited %}
+      {% set ex = labels.explain %}
+      <div class="box warn has-tip">You changed the question text or as-of time, so these grades are for the original question <code>{{ question.qid }}</code> and may not apply.
+        <span class="tip">
+          <button type="button" class="tip-btn" aria-label="What does this mean?" aria-describedby="edit-tip">?</button>
+          <span class="tip-body" id="edit-tip" role="tooltip">
+            <span class="tip-p">The grades were made for <code>{{ question.qid }}</code> as originally worded, with an as-of time of {{ ex.original_as_of }}. Every doc published by then was graded; {{ ex.relevant }} were graded relevant.</span>
+            {% if ex.earlier %}
+            <span class="tip-p"><b>You moved the time earlier:</b>
+              {% if ex.earlier.missing %}{{ ex.earlier.missing }} of the {{ ex.relevant }} relevant docs weren't published yet, so the search can't return them.
+              They still count in "Relevant docs found …/{{ ex.relevant }}" and in the ideal ranking used for NDCG, so your scores drop for reasons that have nothing to do with the retrieval system.
+              {% else %}all {{ ex.relevant }} relevant docs were already published by then, so the scores are still comparable.{% endif %}</span>
+            {% endif %}
+            {% if ex.later %}
+            <span class="tip-p"><b>You moved the time later:</b>
+              {% if ex.later.ungraded %}{{ ex.later.ungraded }} doc{{ "s" if ex.later.ungraded != 1 }} published after {{ ex.original_as_of }} {{ "are" if ex.later.ungraded != 1 else "is" }} now searchable but {{ "were" if ex.later.ungraded != 1 else "was" }} never graded.
+              The app shows any ungraded doc as "0: not relevant", even if it's actually useful. Those docs might also report the actual outcome this question asks about, which is the kind of leak the original cutoff was there to prevent.
+              {% else %}no new docs were published in between, so nothing ungraded can appear.{% endif %}</span>
+            {% endif %}
+            {% if ex.text %}
+            <span class="tip-p"><b>You reworded the question:</b> each doc was graded against the original wording ("{{ question.query }}"), so a doc graded relevant there may not be relevant to your version, and the other way around.</span>
+            {% endif %}
+          </span>
+        </span>
+      </div>
+      {% endif %}
+      <div class="box metrics">
+        {% if labels.metrics_valid %}
+        <span>P@10 <b>{{ "%.2f"|format(labels.p10) }}</b></span>
+        <span>NDCG@10 <b>{{ "%.2f"|format(labels.ndcg10) }}</b></span>
+        {% else %}
+        <span>Set Results to 10 or more to see P@10 / NDCG@10.</span>
+        {% endif %}
+        <span>Relevant docs found: <b>{{ labels.relevant_found }}/{{ labels.relevant }}</b></span>
+        <span>Grade-2 found: <b>{{ labels.top_found }}/{{ labels.top }}</b></span>
+      </div>
+    {% endif %}
+
+    {% if not hits %}<p>No documents matched before this as-of time.</p>{% endif %}
+
+    {% for h in hits %}
+    <div class="hit">
+      <div class="rank">{{ h.rank }}</div>
+      <div>
+        <a class="title" href="{{ h.url }}" target="_blank" rel="noopener">{{ h.title }}</a>
+        <div class="meta">
+          <span>{{ h.source_name }}</span>
+          <span>Published {{ h.published_fmt }}{% if not h.published_at_verified %} (approx.){% endif %}</span>
+          <span>Score {{ "%.4f"|format(h.score) }}</span>
+          {% if h.grade is not none %}
+          <span class="grade g{{ h.grade }}">{{ {2: "2: directly informs", 1: "1: related", 0: "0: not relevant"}[h.grade] }}</span>
+          {% endif %}
+        </div>
+        <p class="snippet">{{ h.snippet }}</p>
+      </div>
+    </div>
+    {% endfor %}
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Picking a labeled question fills in its text and as_of time.
+  document.getElementById("qid").addEventListener("change", function () {
+    var opt = this.options[this.selectedIndex];
+    if (!opt.value) return;
+    document.getElementById("query").value = opt.dataset.query;
+    document.getElementById("as_of").value = opt.dataset.asof;
+  });
+  // Searching needs a picked question or typed text; say so instead of submitting an empty search.
+  (function () {
+    var form = document.getElementById("search-form");
+    var qid = document.getElementById("qid");
+    var query = document.getElementById("query");
+    var msg = document.getElementById("form-msg");
+    function clear() { msg.hidden = true; form.classList.remove("missing"); }
+    form.addEventListener("submit", function (e) {
+      if (!qid.value && !query.value.trim()) {
+        e.preventDefault();
+        msg.hidden = false;
+        form.classList.add("missing");
+        query.focus();
+        return;
+      }
+      // novalidate turns off the browser's checks, so run them for the other fields here
+      if (!form.checkValidity()) { e.preventDefault(); form.reportValidity(); }
+    });
+    qid.addEventListener("change", clear);
+    query.addEventListener("input", function () { if (query.value.trim()) clear(); });
+  })();
+  // Clicking anywhere on a comparison row switches to that system.
+  document.querySelectorAll("tr.click").forEach(function (row) {
+    row.addEventListener("click", function () { window.location = row.dataset.href; });
+  });
+</script>
+{% endblock %}

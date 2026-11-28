@@ -22,7 +22,11 @@ done
 python -m retrieval.judgments sheet                 # judgment sheet -> data/labels/judgments.csv
 python -m retrieval.llm_label --batch               # Claude grades it (~$12; labels already included, skip this)
 python -m retrieval.judgments qrels                 # answer key -> data/qrels.txt
+python -m retrieval.evaluate                        # P@10 / NDCG@10 + significance -> results/
+python -m web.app                                   # search UI -> http://127.0.0.1:8000
 ```
+
+**[Evaluation results](results/evaluation.md)**: hybrid scores best overall (NDCG@10 0.800, P@10 0.703) and beats every other system with significance.
 
 [CLICK HERE FOR FINALIZED LIST OF DOCUMENTS](data/processed/corpus.jsonl)
 
@@ -173,6 +177,44 @@ Other indicators count as 1 only for Fed questions, and between CPI and core PCE
 - **Full judging, not pooling:** every doc published before a question's `as_of` is graded (4,001 pairs), as Cranfield was. A TREC-style pool of our systems' top 10 would have missed 47% of the relevant judgments.
 - **Graded by Claude Sonnet 5.5** (`llm_label.py`, Batch API, about $12), one request per question. On a 177-doc trial it agreed with Opus 5.5 on 98% of grades (kappa 0.97); trial sheets are in `data/labels/trial/`.
 - **Output:** `data/qrels.txt`, 977 relevant judgments in mp1's format (`qid doc_id grade`); unlisted docs count as 0.
+
+## Evaluation
+
+`python -m retrieval.evaluate` scores every run file in `runs/` against `data/qrels.txt`. It needs no Java and no API key, and it writes:
+
+- [`results/evaluation.md`](results/evaluation.md): overall P@10 and NDCG@10, per-series breakdowns (Fed, CPI, CPI YoY, core PCE, payrolls, U3, GDP), and pairwise significance tests
+- `results/per_query.csv`: every question's score under every system
+
+How it scores:
+
+- **P@10:** relevant means grade ≥ 1, divided by 10 even when a question has fewer than 10 eligible docs (trec_eval's convention). **NDCG@10:** gain = grade (0/1/2) with a log2 discount. These are trec_eval's `P.10` / `ndcg_cut.10`, cross-checked on all 472 per-query values. The one difference is that docs are scored in each run's **rank order**. trec_eval re-sorts by score and breaks ties by doc_id, and hybrid's rank fusion produces exact ties, so trec_eval would score a different order on 5 hybrid questions than the one the system returns (NDCG@10 0.805 vs 0.800).
+- **Significance:** two-sided paired randomization test (100k trials, seeded), Holm-adjusted across the 6 system pairs per metric, plus a paired t-test for reference.
+- To run trec_eval itself, convert the qrels to its 4-column format first: `awk '{print $1, 0, $2, $3}' data/qrels.txt > qrels.trec`.
+
+## Web App
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+python -m web.app            # http://127.0.0.1:8000  (--port to change)
+python -m web.app --cached   # faster restarts during development (~5s instead of ~13s)
+```
+
+The app needs the built indexes (`python -m retrieval.build_index`). At startup it loads the index, JVM and embedding model, then runs all 59 questions through all 4 systems for the leaderboard. That takes about 13 seconds.
+
+Each startup saves the leaderboard to `indexes/leaderboard_cache.json`. With `--cached`, the app reuses that file instead of re-scoring, but only if nothing it depends on has changed: the questions, qrels, indexes, retrieval/evaluation code or system settings. If anything changed, it says why and recomputes. Editing templates or routes doesn't invalidate the cache.
+
+**Search page (`/`)**
+
+- **Pick a Kalshi question** from the dropdown (its text and `as_of` are filled in), or type your own question and choose an as-of time (UTC).
+- **Choose a system** (`bm25`, `bm25_decay`, `rm3`, `hybrid`) and the number of results.
+- Each result shows its title (linking to the source), source, publish time, score and a snippet.
+- For a labeled question, each hit also shows its relevance grade, and the page shows that question's P@10 / NDCG@10 and how many relevant and grade-2 docs were found. These match `results/per_query.csv`.
+- A **comparison card** above the results runs all 4 systems on the same question and as-of time:
+  - For a labeled question, it ranks them by NDCG@10, with P@10 and grade-2 found alongside.
+  - For a typed question there are no grades to score against, so it shows each system's top 3 titles instead.
+  - Either way, it shows how many docs each pair of systems shares in their top 10. Clicking a system re-runs the search with it.
+
+**Leaderboard (`/leaderboard`)**: all 4 systems on all 59 questions. It has the overall ranking (NDCG@10, P@10, grade-2 found, questions won), pairwise significance (Holm-adjusted randomization test), a head-to-head win/loss/tie matrix, per-series tables, and a per-question table that links each question to its search page. The numbers are computed live by the same code as the search page and match `results/evaluation.md`.
 
 ## Doc Format
 
