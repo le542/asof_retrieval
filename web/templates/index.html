@@ -1,89 +1,209 @@
 {% extends "base.html" %}
-{% block content %}
-  <h1>Search</h1>
-  <p class="sub">Point-in-time retrieval for Kalshi economics questions. Only documents published at or before the as-of time are returned.</p>
+{% block head %}
+<style>
+  /* ---------- search page ---------- */
+  .layout { padding-top: 36px; row-gap: 48px; }
+  .controls { align-self: start; display: grid; gap: 28px; }
+  @media (min-width: 901px) { .controls { position: sticky; top: 28px; } }
+  .side-title { font-size: 28px; letter-spacing: var(--track-display); line-height: 1.05; }
+  .controls .intro { display: grid; gap: 10px; }
+  #search-form { display: grid; gap: 22px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 20px; }
+  .form-msg { margin: 0; padding: 10px 0 0; border-top: 2px solid var(--ink); font-size: var(--t-small); font-weight: 500; }
+  .form-msg[hidden] { display: none; }
+  form.missing #qid, form.missing #query { border-bottom: 2px solid var(--ink); }
 
-  <form id="search-form" method="get" action="/" class="{{ 'missing' if missing_query }}" novalidate>
-    <div>
-      <label for="qid">Kalshi question <span class="hint">(one of the 59 labeled questions, or leave blank and type your own)</span></label>
-      <select id="qid" name="qid">
-        <option value="">— type my own question —</option>
-        {% for q in queries %}
-        <option value="{{ q.qid }}" data-query="{{ q.query }}" data-asof="{{ q.as_of[:16] }}" {% if q.qid == qid %}selected{% endif %}>
-          {{ q.qid }}: {{ q.query }}
-        </option>
-        {% endfor %}
-      </select>
+  /* the as-of hero */
+  .hero { display: grid; gap: 4px; }
+  .hero-time { font: 400 var(--t-hero)/0.95 var(--mono); letter-spacing: -0.055em; color: var(--accent);
+               display: flex; flex-wrap: wrap; column-gap: 0.45em; margin-left: -0.04em; }
+  .hero-time .tz { font-size: 0.28em; letter-spacing: 0; align-self: flex-end; margin-bottom: 0.35em; color: var(--accent); }
+  .hero-time.idle { color: var(--g-200); }
+  .hero-time.idle .tz { color: var(--g-300); }
+
+  /* "query used": the struck dates are the signature */
+  .query-used { display: grid; gap: 10px; padding-top: 28px; }
+  .query { font-size: var(--t-statement); line-height: 1.18; letter-spacing: var(--track-tight); max-width: 30ch; }
+  .query s { color: var(--g-500); text-decoration-line: line-through; text-decoration-color: var(--accent);
+             text-decoration-thickness: 0.09em; }
+  .statement { font-size: var(--t-statement); line-height: 1.18; letter-spacing: var(--track-tight); max-width: 26ch; padding-top: 28px; }
+  .steps { list-style: none; padding: 0; margin: 40px 0 0; border-top: var(--rule); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .steps li { padding: 14px 20px 0 0; display: grid; gap: 8px; align-content: start; }
+  .steps li + li { padding-left: 20px; border-left: var(--rule-soft); }
+  .steps .n { font: 400 30px/1 var(--mono); color: var(--g-300); letter-spacing: -0.04em; }
+  @media (max-width: 600px) {
+    .steps { grid-template-columns: 1fr; }
+    .steps li + li { padding-left: 0; border-left: 0; border-top: var(--rule-soft); padding-top: 14px; margin-top: 14px; }
+  }
+
+  .results-col { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; align-content: start; }
+  .results-col > .strip { margin-top: 36px; }
+  .leaks, .error { margin-top: 16px; font-weight: 500; }
+  .leaks::before, .error::before { content: "Error  "; font: 500 var(--t-label)/1 var(--sans); text-transform: uppercase; letter-spacing: var(--track-label); }
+
+  /* comparison */
+  .compare .table-wrap { margin-top: 2px; }
+  .sys-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--col-gap); }
+  @media (max-width: 1100px) { .sys-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 28px; } }
+  @media (max-width: 480px) { .sys-cols { grid-template-columns: 1fr; } }
+  a.syscard { display: grid; gap: 10px; align-content: start; padding-top: 12px; border-top: var(--rule); text-decoration: none; font-size: var(--t-small); }
+  a.syscard b { font-weight: 500; font-size: 16px; letter-spacing: -0.01em; }
+  a.syscard:hover { box-shadow: inset 0 1px 0 var(--ink); }
+  a.syscard.current { border-top: 2px solid var(--accent); padding-top: 11px; box-shadow: none; }
+  a.syscard ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: top; }
+  a.syscard li { counter-increment: top; display: grid; grid-template-columns: 22px 1fr; overflow-wrap: anywhere; color: var(--g-700); }
+  a.syscard li::before { content: counter(top); font-family: var(--mono); color: var(--g-300); }
+  .overlap { margin-top: 28px; }
+  .overlap table { width: auto; }
+  .overlap th, .overlap td { padding: 9px 16px; text-align: right; }
+  .overlap thead th { font-family: var(--mono); text-transform: none; letter-spacing: 0; font-size: 12px; }
+  .overlap tbody th { font: 400 12px/1.3 var(--mono); color: var(--g-700); text-align: left; padding-left: 0; }
+  .overlap td.num { color: var(--ink); }
+  .overlap td.lvl0 { background: var(--paper); } .overlap td.lvl1 { background: var(--g-50); }
+  .overlap td.lvl2 { background: var(--g-100); } .overlap td.lvl3 { background: var(--g-200); }
+  .overlap td.lvl4 { background: var(--g-300); }
+  .overlap td.no { color: var(--g-300); background: var(--paper); }
+
+  /* edited-question notice */
+  .notice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 0 14px; border-top: 2px solid var(--ink); border-bottom: var(--rule-soft); margin-bottom: 8px; }
+  .notice .label { grid-column: 1 / -1; color: var(--ink); }
+  .notice code { font-size: 0.9em; }
+
+  /* results */
+  .hits { list-style: none; margin: 28px 0 0; padding: 0; border-top: var(--rule); }
+  .hit { display: grid; grid-template-columns: 64px minmax(0, 1fr) 150px; gap: 0 20px; padding: 20px 0 22px; border-bottom: var(--rule-soft); }
+  .hit .rank { font: 400 30px/1 var(--mono); letter-spacing: -0.04em; color: var(--g-300); }
+  .hit-title { font-size: var(--t-title); line-height: 1.25; font-weight: 500; letter-spacing: -0.015em; text-decoration: none;
+               text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .hit-title:hover { text-decoration-line: underline; }
+  .hit-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin: 6px 0 10px; font-size: 12.5px; color: var(--g-500); }
+  .hit-meta .label { color: var(--ink); }
+  .hit-meta .mono { font-size: 12.5px; }
+  .snippet { font-size: 14px; line-height: 1.55; color: var(--g-700); max-width: 78ch; overflow-wrap: anywhere; }
+  .grade { font: 500 var(--t-label)/1.35 var(--sans); text-transform: uppercase; letter-spacing: var(--track-label); text-align: right; padding-top: 5px; }
+  .grade .g { display: block; font: 400 30px/1 var(--mono); letter-spacing: -0.04em; margin-bottom: 4px; }
+  .grade.g2 { color: var(--ink); }
+  .grade.g1 { color: var(--g-700); }
+  .grade.g0 { color: var(--g-300); }
+  @media (max-width: 700px) {
+    .hit { grid-template-columns: 44px minmax(0, 1fr); }
+    .hit .rank { font-size: 22px; }
+    .grade { grid-column: 2; text-align: left; padding-top: 10px; }
+    .grade .g { display: inline; font-size: inherit; font-family: var(--sans); letter-spacing: inherit; margin: 0; }
+    .grade .g::after { content: " · "; }
+  }
+</style>
+{% endblock %}
+{% block content %}
+<div class="grid layout">
+  <aside class="span-side controls" aria-label="Search controls">
+    <div class="intro">
+      <h1 class="side-title">Point-in-time search</h1>
+      <p class="note">Kalshi economics questions, searched against BLS, BEA, Federal Reserve and NY Fed releases. Only documents published by the as-of time are returned.</p>
     </div>
-    <div>
-      <label for="query">Question text</label>
-      <textarea id="query" name="query" rows="2" placeholder="e.g. Will the unemployment rate rise above 4.3%?">{{ query }}</textarea>
-    </div>
-    <div class="row">
-      <div>
-        <label for="as_of">As of <span class="hint">(UTC)</span></label>
-        <input id="as_of" name="as_of" type="datetime-local" value="{{ as_of }}" required>
-      </div>
-      <div>
-        <label for="system">Retrieval system</label>
-        <select id="system" name="system">
-          {% for key, label in systems.items() %}
-          <option value="{{ key }}" {% if key == system %}selected{% endif %}>{{ label }}</option>
+
+    <form id="search-form" method="get" action="/" class="{{ 'missing' if missing_query }}" novalidate>
+      <div class="field">
+        <label for="qid" class="label">Question <span class="hint">· 59 labeled, or type your own</span></label>
+        <select id="qid" name="qid">
+          <option value="">Type my own question</option>
+          {% for q in queries %}
+          <option value="{{ q.qid }}" data-query="{{ q.query }}" data-asof="{{ q.as_of[:16] }}" {% if q.qid == qid %}selected{% endif %}>
+            {{ q.qid }}: {{ q.query }}
+          </option>
           {% endfor %}
         </select>
       </div>
-      <div>
-        <label for="k">Results</label>
-        <input id="k" name="k" type="number" min="1" max="{{ max_results }}" step="1" value="{{ k }}" required>
+      <div class="field">
+        <label for="query" class="label">Question text</label>
+        <textarea id="query" name="query" rows="2" placeholder="Will the unemployment rate rise above 4.3%?">{{ query }}</textarea>
       </div>
-    </div>
-    <p id="form-msg" class="form-msg" role="alert" {% if not missing_query %}hidden{% endif %}>
-      Select a Kalshi question from the list or type your own question, then search.
-    </p>
-    <button type="submit">Search</button>
-  </form>
+      <div class="field">
+        <label for="as_of" class="label">As of <span class="hint">· UTC</span></label>
+        <input id="as_of" name="as_of" type="datetime-local" value="{{ as_of }}" required>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label for="system" class="label">System</label>
+          <select id="system" name="system">
+            {% for key, label in systems.items() %}
+            <option value="{{ key }}" {% if key == system %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="k" class="label">Results</label>
+          <input id="k" name="k" type="number" min="1" max="{{ max_results }}" step="1" value="{{ k }}" required>
+        </div>
+      </div>
+      <p id="form-msg" class="form-msg" role="alert" {% if not missing_query %}hidden{% endif %}>
+        Pick a question from the list or type one.
+      </p>
+      <button type="submit" class="btn">Search <span aria-hidden="true">→</span></button>
+    </form>
+  </aside>
 
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
-
+  <div class="span-main results-col">
   {% if hits is not none %}
-  <section class="searchinfo" aria-label="Search details">
-    <dl class="facts">
-      <div><dt>System</dt><dd>{{ systems[system] }}</dd></div>
-      <div><dt>As of</dt><dd>{{ as_of_fmt }}</dd></div>
-      <div><dt>Docs available
-        <span class="tip tip-right">
+    <section class="hero" aria-label="Search details">
+      <p class="label">As of</p>
+      <p class="hero-time"><span>{{ as_of_fmt[:10] }}</span><span>{{ as_of_fmt[11:16] }}</span><span class="tz">UTC</span></p>
+      <div class="query-used">
+        <p class="label">Query used</p>
+        <p class="query">{% for text, removed in query_parts %}{% if removed %}<s title="removed before searching">{{ text }}</s>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+        {% if query_has_removed %}<p class="note">Struck dates are removed before searching. The as-of time already limits results to what was published by then.</p>{% endif %}
+      </div>
+    </section>
+
+    <dl class="strip">
+      <div><dt class="label">System</dt><dd>{{ systems[system] }}</dd></div>
+      <div><dt class="label">Docs available
+        <span class="tip">
           <button type="button" class="tip-btn" aria-label="What does Docs available mean?" aria-describedby="docs-tip">?</button>
           <span class="tip-body" id="docs-tip" role="tooltip">
-            <span class="tip-p">How many of the {{ total_docs }} documents in the corpus were published at or before the as-of time ({{ as_of_fmt }}). Only these {{ eligible }} can be searched, so no system can return a document from the future.</span>
-            <span class="tip-p">Early-2025 as-of times have only a few documents available, so a search can return fewer results than you asked for.</span>
+            <span class="tip-p">How many of the {{ total_docs }} documents in the corpus were published at or before {{ as_of_fmt }}. Only these {{ eligible }} can be searched, so no system can return a document from the future.</span>
+            <span class="tip-p">Early-2025 as-of times have few documents, so a search can return fewer results than you asked for.</span>
           </span>
         </span>
-      </dt><dd>{{ eligible }} of {{ total_docs }}</dd></div>
-      <div><dt>Results shown</dt><dd>{{ hits|length }}</dd></div>
+      </dt><dd class="mono">{{ eligible }}<span class="of"> / {{ total_docs }}</span></dd></div>
+      <div><dt class="label">Results shown</dt><dd class="mono">{{ hits|length }}</dd></div>
     </dl>
-    <dl class="query-used">
-      <dt>Query used</dt>
-      <dd>{% for text, removed in query_parts %}{% if removed %}<s title="removed before searching">{{ text }}</s>{% else %}{{ text }}{% endif %}{% endfor %}</dd>
-      {% if query_has_removed %}<dd class="note">Struck-through dates are removed before searching; the as-of time already limits results to what was published by then.</dd>{% endif %}
-    </dl>
-    {% if leaks %}<p class="error">{{ leaks }} result(s) were published after the as-of time.</p>{% endif %}
-  </section>
+    {% if leaks %}<p class="leaks">{{ leaks }} result(s) were published after the as-of time.</p>{% endif %}
+  {% elif error %}
+    <section class="hero">
+      <p class="label">As of</p>
+      <p class="hero-time idle"><span>{{ as_of[:10] or "—" }}</span></p>
+    </section>
+    <p class="error">{{ error }}</p>
+  {% else %}
+    <section class="hero" aria-label="How it works">
+      <p class="label">As of</p>
+      <p class="hero-time idle"><span>{{ as_of[:10] }}</span><span>{{ as_of[11:16] }}</span><span class="tz">UTC</span></p>
+      <p class="statement">Pick a question and a moment in time. The search sees only what had been published by then.</p>
+    </section>
+    <ol class="steps">
+      <li><span class="n">01</span><span>Choose one of the 59 labeled Kalshi questions, or type your own.</span></li>
+      <li><span class="n">02</span><span>Set the as-of time. Later documents are excluded before ranking.</span></li>
+      <li><span class="n">03</span><span>Compare the four retrieval systems. Labeled questions are scored by NDCG@10.</span></li>
+    </ol>
   {% endif %}
 
   {% if compare %}
-  <section class="compare" aria-label="Compare retrieval systems">
+    <section class="section compare" aria-label="Compare retrieval systems">
     {% if compare.ranked %}
-      <h3>How the 4 systems rank on this question</h3>
-      <p class="note">Ranked by NDCG@10 against this question's relevance grades{% if labels and labels.edited %} (the original question's grades, see the note below){% endif %}. Click a row to see that system's results.</p>
+      <div class="section-head">
+        <h2>System ranking</h2>
+        <p class="note">By NDCG@10 against this question's relevance grades{% if labels and labels.edited %} (the original question's grades, see the note below){% endif %}. Click a row to switch systems.</p>
+      </div>
       <div class="table-wrap">
-        <table>
-          <thead><tr><th>#</th><th>System</th><th class="num">NDCG@10</th><th class="num">P@10</th><th class="num">Grade-2 found</th></tr></thead>
+        <table class="ranked">
+          <thead><tr><th>#</th><th>System</th><th>NDCG@10</th><th class="num">P@10</th><th class="num">Grade 2 found</th></tr></thead>
           <tbody>
           {% for r in compare.ranked %}
             <tr class="click {{ 'current' if r.system == system }}" data-href="{{ r.href }}">
-              <td>{{ r.place }}</td>
-              <td><a class="rowlink" href="{{ r.href }}">{{ systems[r.system] }}{% if r.system == system %}<span class="tag">SHOWING</span>{% endif %}</a></td>
-              <td class="num {{ 'best' if r.best }}">{{ "%.3f"|format(r.ndcg10) }}</td>
+              <td class="rank {{ 'first' if r.place == 1 }}">{{ r.place }}</td>
+              <td class="sys"><a class="rowlink" href="{{ r.href }}">{{ systems[r.system] }}</a>{% if r.system == system %}<span class="showing">Showing</span>{% endif %}</td>
+              <td class="bar"><div class="bar-cell"><span class="bar-track"><span class="bar-fill" style="--v: {{ '%.4f'|format(r.ndcg10) }}"></span></span><span class="val {{ 'best' if r.best }}">{{ "%.3f"|format(r.ndcg10) }}</span></div></td>
               <td class="num">{{ "%.2f"|format(r.p10) }}</td>
               <td class="num">{{ r.top_found }}/{{ r.top }}</td>
             </tr>
@@ -91,14 +211,16 @@
           </tbody>
         </table>
       </div>
-      <p class="note">Systems with equal NDCG@10 share a place. Scores are always based on each system's top 10 results, however many results you choose to show below.</p>
+      <p class="note" style="margin-top: 10px">Tied systems share a place. Scores always use each system's top 10, whatever the Results setting.</p>
     {% else %}
-      <h3>What each system returns</h3>
-      <p class="note">This question has no relevance grades, so the systems can't be scored or ranked; these are each system's top 3. Click a card to see its full results.</p>
-      <div class="grid4">
+      <div class="section-head">
+        <h2>Top 3 by system</h2>
+        <p class="note">This question has no relevance grades, so the systems can't be scored. Click a column to see its full results.</p>
+      </div>
+      <div class="sys-cols">
         {% for c in compare.cards %}
         <a class="syscard {{ 'current' if c.system == system }}" href="{{ c.href }}">
-          <b>{{ systems[c.system] }}{% if c.system == system %}<span class="tag">SHOWING</span>{% endif %}</b>
+          <b>{{ systems[c.system] }}{% if c.system == system %}<span class="showing">Showing</span>{% endif %}</b>
           {% if c.top %}
           <ol>{% for t in c.top %}<li>{{ t }}</li>{% endfor %}</ol>
           {% else %}<span class="note">No results.</span>{% endif %}
@@ -106,48 +228,57 @@
         {% endfor %}
       </div>
     {% endif %}
-    <h4>Top-10 overlap</h4>
-    <p class="note">How many of the same documents two systems put in their top 10. High numbers mean the systems mostly agree.</p>
-    <div class="table-wrap overlap">
-      <table>
-        <thead><tr><th></th>{% for b in systems %}<th class="num">{{ b }}</th>{% endfor %}</tr></thead>
-        <tbody>
-        {% for a in systems %}
-          <tr>
-            <th scope="row">{{ a }}</th>
-            {% for b in systems %}{% set o = compare.overlap[a][b] %}
-            {% if o is none %}<td class="num no">—</td>
-            {% else %}<td class="num lvl{{ (o.shared * 4 // o.of) if o.of else 0 }}">{{ o.shared }} / {{ o.of }}</td>{% endif %}
+      <div class="overlap">
+        <div class="section-head">
+          <h2>Top-10 overlap</h2>
+          <p class="note">Documents two systems share in their top 10. Darker cells mean more agreement.</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th></th>{% for b in systems %}<th class="num">{{ b }}</th>{% endfor %}</tr></thead>
+            <tbody>
+            {% for a in systems %}
+              <tr>
+                <th scope="row">{{ a }}</th>
+                {% for b in systems %}{% set o = compare.overlap[a][b] %}
+                {% if o is none %}<td class="num no">—</td>
+                {% else %}<td class="num lvl{{ (o.shared * 4 // o.of) if o.of else 0 }}">{{ o.shared }}/{{ o.of }}</td>{% endif %}
+                {% endfor %}
+              </tr>
             {% endfor %}
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   {% endif %}
 
   {% if hits is not none %}
-    <h2 class="results-head">Results from {{ systems[system] }}</h2>
+    <section class="section" aria-label="Results">
+      <div class="section-head">
+        <h2>Results <span class="note" style="font-size: inherit">from {{ systems[system] }}</span></h2>
+      </div>
 
     {% if labels %}
       {% if labels.edited %}
       {% set ex = labels.explain %}
-      <div class="box warn has-tip">You changed the question text or as-of time, so these grades are for the original question <code>{{ question.qid }}</code> and may not apply.
-        <span class="tip">
+      <div class="notice">
+        <p class="label">Note</p>
+        <p>You changed the question text or as-of time, so these grades are for the original question <code>{{ question.qid }}</code> and may not apply.</p>
+        <span class="tip tip-left">
           <button type="button" class="tip-btn" aria-label="What does this mean?" aria-describedby="edit-tip">?</button>
           <span class="tip-body" id="edit-tip" role="tooltip">
             <span class="tip-p">The grades were made for <code>{{ question.qid }}</code> as originally worded, with an as-of time of {{ ex.original_as_of }}. Every doc published by then was graded; {{ ex.relevant }} were graded relevant.</span>
             {% if ex.earlier %}
             <span class="tip-p"><b>You moved the time earlier:</b>
               {% if ex.earlier.missing %}{{ ex.earlier.missing }} of the {{ ex.relevant }} relevant docs weren't published yet, so the search can't return them.
-              They still count in "Relevant docs found …/{{ ex.relevant }}" and in the ideal ranking used for NDCG, so your scores drop for reasons that have nothing to do with the retrieval system.
+              They still count in "Relevant found …/{{ ex.relevant }}" and in the ideal ranking used for NDCG, so your scores drop for reasons that have nothing to do with the retrieval system.
               {% else %}all {{ ex.relevant }} relevant docs were already published by then, so the scores are still comparable.{% endif %}</span>
             {% endif %}
             {% if ex.later %}
             <span class="tip-p"><b>You moved the time later:</b>
               {% if ex.later.ungraded %}{{ ex.later.ungraded }} doc{{ "s" if ex.later.ungraded != 1 }} published after {{ ex.original_as_of }} {{ "are" if ex.later.ungraded != 1 else "is" }} now searchable but {{ "were" if ex.later.ungraded != 1 else "was" }} never graded.
-              The app shows any ungraded doc as "0: not relevant", even if it's actually useful. Those docs might also report the actual outcome this question asks about, which is the kind of leak the original cutoff was there to prevent.
+              The app shows any ungraded doc as grade 0, not relevant, even if it's actually useful. Those docs might also report the actual outcome this question asks about, which is the kind of leak the original cutoff was there to prevent.
               {% else %}no new docs were published in between, so nothing ungraded can appear.{% endif %}</span>
             {% endif %}
             {% if ex.text %}
@@ -157,38 +288,42 @@
         </span>
       </div>
       {% endif %}
-      <div class="box metrics">
-        {% if labels.metrics_valid %}
-        <span>P@10 <b>{{ "%.2f"|format(labels.p10) }}</b></span>
-        <span>NDCG@10 <b>{{ "%.2f"|format(labels.ndcg10) }}</b></span>
-        {% else %}
-        <span>Set Results to 10 or more to see P@10 / NDCG@10.</span>
-        {% endif %}
-        <span>Relevant docs found: <b>{{ labels.relevant_found }}/{{ labels.relevant }}</b></span>
-        <span>Grade-2 found: <b>{{ labels.top_found }}/{{ labels.top }}</b></span>
-      </div>
+      <dl class="strip">
+        <div><dt class="label">P@10</dt><dd class="mono">{{ "%.2f"|format(labels.p10) if labels.metrics_valid else "—" }}</dd></div>
+        <div><dt class="label">NDCG@10</dt><dd class="mono">{{ "%.2f"|format(labels.ndcg10) if labels.metrics_valid else "—" }}</dd></div>
+        <div><dt class="label">Relevant found</dt><dd class="mono">{{ labels.relevant_found }}<span class="of"> / {{ labels.relevant }}</span></dd></div>
+        <div><dt class="label">Grade 2 found</dt><dd class="mono">{{ labels.top_found }}<span class="of"> / {{ labels.top }}</span></dd></div>
+      </dl>
+      {% if not labels.metrics_valid %}<p class="note" style="margin-top: 8px">Set Results to 10 or more to see P@10 and NDCG@10.</p>{% endif %}
     {% endif %}
 
-    {% if not hits %}<p>No documents matched before this as-of time.</p>{% endif %}
+    {% if not hits %}<p class="statement">No documents were published before this as-of time.</p>{% endif %}
 
-    {% for h in hits %}
-    <div class="hit">
-      <div class="rank">{{ h.rank }}</div>
-      <div>
-        <a class="title" href="{{ h.url }}" target="_blank" rel="noopener">{{ h.title }}</a>
-        <div class="meta">
-          <span>{{ h.source_name }}</span>
-          <span>Published {{ h.published_fmt }}{% if not h.published_at_verified %} (approx.){% endif %}</span>
-          <span>Score {{ "%.4f"|format(h.score) }}</span>
+    {% if hits %}
+      <ol class="hits">
+      {% for h in hits %}
+        <li class="hit">
+          <span class="rank">{{ "%02d"|format(h.rank) }}</span>
+          <div>
+            <a class="hit-title" href="{{ h.url }}" target="_blank" rel="noopener">{{ h.title }}</a>
+            <p class="hit-meta">
+              <span class="label">{{ h.source_name }}</span>
+              <span class="mono">{{ h.published_fmt }}{% if not h.published_at_verified %} approx.{% endif %}</span>
+              <span class="mono">score {{ "%.4f"|format(h.score) }}</span>
+            </p>
+            <p class="snippet">{{ h.snippet }}</p>
+          </div>
           {% if h.grade is not none %}
-          <span class="grade g{{ h.grade }}">{{ {2: "2: directly informs", 1: "1: related", 0: "0: not relevant"}[h.grade] }}</span>
-          {% endif %}
-        </div>
-        <p class="snippet">{{ h.snippet }}</p>
-      </div>
-    </div>
-    {% endfor %}
+          <p class="grade g{{ h.grade }}"><span class="g">{{ h.grade }}</span>{{ {2: "Directly informs", 1: "Related", 0: "Not relevant"}[h.grade] }}</p>
+          {% else %}<span></span>{% endif %}
+        </li>
+      {% endfor %}
+      </ol>
+    {% endif %}
+    </section>
   {% endif %}
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
