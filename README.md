@@ -8,7 +8,28 @@ corpus (131 docs) → questions (Kalshi) → index → search (4 systems) → ju
 
 ## Quick Start
 
-All commands run from the repo root after [Setup](#setup). Pyserini needs Java 21 (`brew install openjdk@21`).
+Requires Python 3.11 and Java 21 (`brew install openjdk@21`). From the repo root:
+
+```bash
+make all     # check -> setup -> index -> runs -> qrels -> eval
+make serve   # search UI -> http://127.0.0.1:8000
+```
+
+Every step can also be run on its own, in order (`make help` lists them):
+
+| Step | Command | What it does |
+|---|---|---|
+| 0 | `make check` | Checks that Python 3.11 and Java 21 are available |
+| 1 | `make setup` | Creates `.venv/` and installs `requirements.txt` |
+| 2 | `make index` | Builds the keyword and semantic indexes in `indexes/` |
+| 3 | `make runs` | Runs all 4 systems on the 59 questions and writes `runs/<system>.txt` |
+| 4 | `make qrels` | Converts the committed labels into `data/qrels.txt` |
+| 5 | `make eval` | Computes P@10, NDCG@10 and significance tests into `results/` |
+| 6 | `make serve` | Starts the web app |
+
+The Quickstart builds on the corpus, questions and labels committed to the repo, so it is free and reproduces the committed results. If a step is run before the one it needs, it stops and says which step to run. JAVA_HOME is found automatically on macOS; elsewhere, pass it in, e.g. `make index JAVA_HOME=/path/to/jdk21`. `make clean` deletes `indexes/` and `runs/` only.
+
+Rebuilding from scratch (scraping sources, re-fetching Kalshi questions, re-labeling with Claude for about $12) has no make targets on purpose. The raw commands are below; see [Data Collection](#data-collection) for details.
 
 ```bash
 source .venv/bin/activate

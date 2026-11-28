@@ -221,9 +221,42 @@
     qid.addEventListener("change", clear);
     query.addEventListener("input", function () { if (query.value.trim()) clear(); });
   })();
+  // Switching systems reloads the page, so keep the scroll position across it.
+  var SCROLL_KEY = "asof:scrollY";
+  function saveScroll() {
+    try { sessionStorage.setItem(SCROLL_KEY, String(window.scrollY)); } catch (e) {}
+  }
+  try {
+    var savedY = sessionStorage.getItem(SCROLL_KEY);
+    if (savedY !== null) {
+      sessionStorage.removeItem(SCROLL_KEY);  // only this one load restores it
+      window.scrollTo(0, parseInt(savedY, 10) || 0);
+    }
+  } catch (e) {}
+  {% if hits is not none %}
+  // Remember this search so the nav "Search" link can come back to it (see base.html).
+  try { sessionStorage.setItem("asof:lastSearch", location.search); } catch (e) {}
+  {% endif %}
+
   // Clicking anywhere on a comparison row switches to that system.
   document.querySelectorAll("tr.click").forEach(function (row) {
-    row.addEventListener("click", function () { window.location = row.dataset.href; });
+    row.addEventListener("click", function () { saveScroll(); window.location = row.dataset.href; });
   });
+  // Plain left-clicks on the row links and the top-3 cards (not ctrl/cmd-click into a new tab).
+  document.querySelectorAll("a.rowlink, a.syscard").forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) saveScroll();
+    });
+  });
+  {% if hits is not none %}
+  // With results on screen, changing the system dropdown switches right away, like clicking a row.
+  document.getElementById("system").addEventListener("change", function () {
+    var form = document.getElementById("search-form");
+    // fields that don't pass are left for the Search button to report
+    if (!form.checkValidity() || !(document.getElementById("qid").value || document.getElementById("query").value.trim())) return;
+    saveScroll();
+    form.submit();
+  });
+  {% endif %}
 </script>
 {% endblock %}

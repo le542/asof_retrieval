@@ -120,11 +120,19 @@
 <main>
   <nav>
     <a class="brand" href="/">AsOf</a>
-    <a href="/" class="{{ 'active' if page == 'search' }}">Search</a>
+    <a href="/" id="nav-search" class="{{ 'active' if page == 'search' }}">Search</a>
     <a href="/leaderboard" class="{{ 'active' if page == 'leaderboard' }}">Leaderboard</a>
   </nav>
   {% block content %}{% endblock %}
 </main>
+<script>
+  // The nav "Search" link goes back to this tab's last search (saved by index.html).
+  // The "AsOf" brand link stays a bare "/" for starting fresh.
+  try {
+    var last = sessionStorage.getItem("asof:lastSearch");
+    if (last) document.getElementById("nav-search").href = "/" + last;
+  } catch (e) {}
+</script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
