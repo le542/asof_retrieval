@@ -15,6 +15,19 @@
   td.series { font-family: var(--mono); font-size: 13px; color: var(--g-700); }
   td.best-list { font-family: var(--mono); font-size: 13px; color: var(--g-700); }
   tr.total td { border-top: var(--rule); font-weight: 500; }
+  /* p values: the "<" hangs to the left, so "<0.001" and "0.116" center on the same digits */
+  td.pval .lt { margin-left: -1ch; }
+  /* trial: center every column except the first in the tables below Significance */
+  table.centered th:not(:first-child), table.centered td:not(:first-child) { text-align: center; }
+  /* by-series tables: the series column only as wide as its longest name; the score columns share the rest */
+  table.by-series th:first-child, table.by-series td:first-child { width: 1%; white-space: nowrap; padding-right: 48px; }
+  table.by-series th:nth-child(2) { width: 8%; }
+  table.by-series th:nth-child(n+3) { width: 18%; }
+  /* Overall table: #, System and the two score columns stay left; the two count columns
+     (Grade 2 found, Questions won) are centered. Each keeps the total padding it had (14px, and 0
+     for the last column) but split evenly, so it sits truly centered without squeezing the score columns. */
+  table.overall th:nth-child(n+5), table.overall td:nth-child(n+5) { text-align: center; padding-left: 7px; padding-right: 7px; }
+  table.overall th:last-child, table.overall td:last-child { padding-left: 0; padding-right: 0; }
 </style>
 {% endblock %}
 {% block content %}
@@ -32,7 +45,7 @@
       <p class="note"><b>Questions won:</b> how many of the {{ lb.n }} questions the system had the highest NDCG@10 on. A tie counts as a win for each tied system, so the column can add up to more than {{ lb.n }}.</p>
     </div>
     <div class="span-main table-wrap">
-      <table class="ranked">
+      <table class="ranked overall">
         <thead><tr><th>#</th><th>System</th><th class="sorted" aria-sort="descending">NDCG@10</th><th>P@10</th><th class="num">Grade 2 found</th><th class="num">Questions won</th></tr></thead>
         <tbody>
         {% for r in lb.overall %}
@@ -58,9 +71,9 @@
       <p class="note">Each pair compared over the {{ lb.n }} questions with a paired randomization test, Holm-adjusted across the 6 pairs. "Yes" means p &lt; 0.05: the gap is unlikely to come from which questions were asked.</p>
     </div>
     <div class="span-main table-wrap">
-      <table>
+      <table class="centered">
         <thead><tr><th>Higher vs lower</th>
-          {% for m in lb.metrics %}<th class="num">{{ m }} gap</th><th class="num">p</th><th>Significant</th>{% endfor %}
+          {% for m in lb.metrics %}<th class="num">{{ m }} gap</th><th class="pval">p</th><th>Significant</th>{% endfor %}
         </tr></thead>
         <tbody>
         {% for pair in lb.significance %}
@@ -68,7 +81,7 @@
             <td class="series">{{ pair.a }} vs {{ pair.b }}</td>
             {% for m in lb.metrics %}{% set s = pair[m] %}
             <td class="num">{{ "%+.3f"|format(s.diff) }}</td>
-            <td class="num">{{ "<0.001" if s.p < 0.001 else "%.3f"|format(s.p) }}</td>
+            <td class="num pval">{% if s.p < 0.001 %}<span class="lt">&lt;</span>0.001{% else %}{{ "%.3f"|format(s.p) }}{% endif %}</td>
             <td class="{{ 'yes' if s.p < 0.05 else 'no' }}">{{ "Yes" if s.p < 0.05 else "No" }}</td>
             {% endfor %}
           </tr>
@@ -85,7 +98,7 @@
       <p class="note">NDCG@10, question by question. Each cell is the row system against the column system: wins – losses – ties. Winning records are set in black.</p>
     </div>
     <div class="span-main table-wrap">
-      <table>
+      <table class="centered">
         <thead><tr><th></th>{% for s in lb.order %}<th class="num">vs {{ s }}</th>{% endfor %}</tr></thead>
         <tbody>
         {% for a in lb.order %}
@@ -112,7 +125,7 @@
       <p class="note">The best system in each series is set in black.{% if loop.last %} Small series (GDP has 3 questions) can swing a lot on one question.{% endif %}</p>
     </div>
     <div class="span-main table-wrap">
-      <table>
+      <table class="centered by-series">
         <thead><tr><th>Series</th><th class="num">n</th>{% for s in lb.order %}<th class="num">{{ s }}</th>{% endfor %}</tr></thead>
         <tbody>
         {% for row in lb.series %}
@@ -137,7 +150,7 @@
       <p class="note">NDCG@10 per question; the best system is set in black. Click a question ID to search it with its best system.</p>
     </div>
     <div class="span-main table-wrap">
-      <table>
+      <table class="centered">
         <thead><tr><th>Question</th><th>Series</th>{% for s in lb.order %}<th class="num">{{ s }}</th>{% endfor %}<th>Best</th></tr></thead>
         <tbody>
         {% for q in lb.questions %}

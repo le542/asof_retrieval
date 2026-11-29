@@ -279,6 +279,12 @@ def explain_edit(question, query, as_of, judged, published):
     return out
 
 
+def p10_max(judged):
+    """Best P@10 any ranking can reach: P@10 always divides by 10, so a question with
+    fewer than 10 relevant docs can't reach 1.0."""
+    return min(sum(1 for g in judged.values() if g > 0), CUTOFF) / CUTOFF
+
+
 def build_compare(tops, judged, titles, href):
     """Comparison card data: a ranking when there are grades, otherwise each system's top 3."""
     out = {"overlap": overlap(tops)}
@@ -292,6 +298,7 @@ def build_compare(tops, judged, titles, href):
     for r, place in zip(rows, places([r["ndcg10"] for r in rows])):
         r["place"], r["best"] = place, r["ndcg10"] >= best - EPS
     out["ranked"] = rows
+    out["p10_max"] = p10_max(judged)
     return out
 
 
@@ -314,7 +321,10 @@ def index():
     as_of_input = args.get("as_of", "") or (to_input_value(question["as_of"]) if question else DEFAULT_AS_OF)
 
     ctx = {
-        "page": "search", "queries": state["queries"], "systems": SYSTEM_LABELS, "system": system,
+        "page": "search",
+        # newest first: later questions have many more relevant docs, so early-2025 ones
+        # (1-2 relevant docs, P@10 capped at 0.1-0.2) shouldn't be the first thing people click
+        "queries": sorted(state["queries"], key=lambda q: q["as_of"], reverse=True), "systems": SYSTEM_LABELS, "system": system,
         "k": k, "max_results": max_results, "qid": qid if question else "", "query": query, "as_of": as_of_input,
         "question": question, "hits": None, "compare": None, "labels": None, "error": None,
         "missing_query": False,
@@ -365,6 +375,7 @@ def index():
         found = set(ranked)
         ctx["labels"] = {
             "p10": precision_at_k(ranked, judged), "ndcg10": ndcg_at_k(ranked, judged),
+            "p10_max": p10_max(judged),
             "relevant": len(judged), "relevant_found": sum(1 for d in judged if d in found),
             "top": sum(1 for g in judged.values() if g == 2),
             "top_found": sum(1 for d, g in judged.items() if g == 2 and d in found),

@@ -1,0 +1,82 @@
+/* AsOf theme for flatpickr (vendor/flatpickr/flatpickr.min.css loads first).
+   Matches base.html: paper + ink, one gray ramp, the red-orange accent only for the
+   selected value, 1px rules, square corners, Instrument Sans labels, Plex Mono numbers. */
+
+.flatpickr-calendar {
+  width: 296px;
+  padding: 14px 16px 0;
+  background: var(--paper);
+  border: var(--rule);
+  border-radius: 0;
+  box-shadow: 0 6px 20px rgba(17, 17, 17, .08);
+  font-family: var(--sans);
+  color: var(--ink);
+}
+/* no speech-bubble arrow; the panel just drops below the as-of field */
+.flatpickr-calendar::before, .flatpickr-calendar::after { display: none; }
+.flatpickr-calendar.open { margin-top: 6px; }
+
+/* ---- month header: "December 2025" with thin chevrons ---- */
+.flatpickr-months { align-items: center; padding-bottom: 10px; border-bottom: var(--rule-soft); }
+.flatpickr-months .flatpickr-month { height: 30px; color: var(--ink); fill: var(--ink); }
+.flatpickr-current-month { left: 0; width: 100%; padding: 0; height: 30px; display: flex; align-items: center;
+                           justify-content: center; gap: 6px; font: 500 15px/1 var(--sans); letter-spacing: -0.01em; }
+.flatpickr-current-month span.cur-month { margin: 0; font-weight: 500; }
+.flatpickr-current-month span.cur-month:hover { background: none; }
+.flatpickr-current-month .numInputWrapper { width: 6ch; }
+.flatpickr-current-month input.cur-year { font: 400 15px/1 var(--mono); font-variant-numeric: tabular-nums;
+                                          color: var(--g-700); padding: 0 0 0 2px; border: 0; height: auto; }
+.flatpickr-current-month input.cur-year:hover,
+.flatpickr-current-month input.cur-year:focus-visible { border: 0; padding: 0 0 0 2px; color: var(--accent); }
+.flatpickr-months .flatpickr-prev-month, .flatpickr-months .flatpickr-next-month {
+  top: 14px; height: 30px; width: 30px; padding: 0; display: grid; place-items: center; color: var(--ink); fill: var(--ink); }
+.flatpickr-months .flatpickr-prev-month { left: 12px; }
+.flatpickr-months .flatpickr-next-month { right: 12px; }
+.flatpickr-months .flatpickr-prev-month svg, .flatpickr-months .flatpickr-next-month svg { width: 10px; height: 10px; }
+.flatpickr-months .flatpickr-prev-month:hover svg, .flatpickr-months .flatpickr-next-month:hover svg { fill: var(--accent); }
+
+/* year spinner: hide flatpickr's tiny up/down arrows (typing or arrow keys still work) */
+.numInputWrapper span { display: none; }
+.numInputWrapper:hover { background: none; }
+
+/* ---- weekday row: small uppercase labels like the page's .label ---- */
+.flatpickr-weekdays { height: 34px; margin-top: 6px; }
+span.flatpickr-weekday { font: 500 var(--t-label)/1 var(--sans); text-transform: uppercase;
+                         letter-spacing: var(--track-label); color: var(--g-500); }
+
+/* ---- day grid ---- */
+.flatpickr-innerContainer, .flatpickr-rContainer { width: 100%; }
+.flatpickr-days, .dayContainer { width: 264px; min-width: 264px; max-width: 264px; }
+.flatpickr-day {
+  max-width: 37.7px; height: 34px; line-height: 32px;
+  border: 1px solid transparent; border-radius: 0;
+  font: 400 13px/32px var(--mono); font-variant-numeric: tabular-nums; color: var(--ink);
+}
+.flatpickr-day:hover, .flatpickr-day:focus { background: var(--g-50); border-color: var(--g-200); }
+.flatpickr-day.prevMonthDay, .flatpickr-day.nextMonthDay { color: var(--g-300); }
+.flatpickr-day.prevMonthDay:hover, .flatpickr-day.nextMonthDay:hover { color: var(--g-500); }
+.flatpickr-day.today { border-color: transparent; box-shadow: inset 0 -2px 0 var(--ink); }
+.flatpickr-day.today:hover, .flatpickr-day.today:focus { background: var(--g-50); border-color: var(--g-200); color: var(--ink); }
+.flatpickr-day.selected, .flatpickr-day.selected:hover, .flatpickr-day.selected:focus,
+.flatpickr-day.selected.today, .flatpickr-day.selected.prevMonthDay, .flatpickr-day.selected.nextMonthDay {
+  background: var(--accent); border-color: var(--accent); color: var(--paper); font-weight: 500; box-shadow: none;
+}
+
+/* ---- time row: 24-hour HH : MM in the mono face, under a soft rule ---- */
+.flatpickr-calendar.hasTime .flatpickr-time {
+  position: relative; height: 46px; line-height: 46px; max-height: 46px; margin: 10px -16px 0;
+  padding: 0 16px 0 64px;  /* left room for the UTC label */
+  border-top: var(--rule-soft);
+}
+.flatpickr-time .numInputWrapper { height: 46px; }
+.flatpickr-time input, .flatpickr-time input:hover, .flatpickr-time input:focus, .flatpickr-time input:focus-visible {
+  font: 400 17px/46px var(--mono); font-variant-numeric: tabular-nums; color: var(--ink);
+  border: 0; padding: 0; background: transparent;
+}
+.flatpickr-time input.flatpickr-hour { font-weight: 400;
+}
+.flatpickr-time input:hover, .flatpickr-time input:focus { background: var(--g-50); }
+.flatpickr-time input:focus-visible { box-shadow: inset 0 -2px 0 var(--accent); }
+.flatpickr-time .flatpickr-time-separator { font: 400 17px/46px var(--mono); color: var(--g-500); }
+.flatpickr-time::before { content: "UTC"; position: absolute; left: 16px; top: 0;
+  font: 500 var(--t-label)/46px var(--sans); letter-spacing: var(--track-label); color: var(--g-500); pointer-events: none; }

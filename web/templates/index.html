@@ -1,21 +1,30 @@
 {% extends "base.html" %}
 {% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='flatpickr-asof.css') }}">
 <style>
   /* ---------- search page ---------- */
   .page { display: grid; grid-template-columns: minmax(0, 1fr); padding-top: 28px; }
-  .page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding-bottom: 28px; }
+  .page-head { display: grid; gap: 6px; padding-bottom: 28px; }
   .page-head h1 { font-size: var(--t-title); }
   .page-head .note { max-width: none; font-size: 14px; }
 
   /* the question: dominant element */
   .q-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
   .q-status { font-size: var(--t-small); color: var(--g-500); }
-  .q-status .mono { color: var(--accent); }
-  .linkbtn { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; margin-left: 6px; cursor: pointer;
-             text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-  .linkbtn:hover { color: var(--accent); }
-  textarea#query { display: block; border: 0; padding: 10px 0 18px; min-height: 0; resize: none; overflow: hidden;
-                   font-size: clamp(28px, 3.1vw, 44px); line-height: 1.12; letter-spacing: var(--track-display); font-weight: 400; }
+  /* the question box: a mirror div behind the textarea draws the text, so dropped date words can be struck through in place */
+  .qbox { position: relative; }
+  textarea#query, .qmirror { display: block; border: 0; padding: 10px 0 18px; min-height: 0; resize: none; overflow: hidden;
+                   font-family: var(--sans); font-size: clamp(28px, 3.1vw, 44px); line-height: 1.12; letter-spacing: var(--track-display); font-weight: 400;
+                   white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 4; }
+  .qmirror { position: absolute; inset: 0; margin: 0; color: var(--ink); pointer-events: none; visibility: hidden; }
+  .qbox.live .qmirror { visibility: visible; }
+  .qbox.live textarea#query { position: relative; color: transparent; caret-color: var(--ink); }
+  .qbox.live textarea#query::selection { color: transparent; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .qmirror s { color: var(--g-300); text-decoration-line: line-through; text-decoration-color: var(--accent); text-decoration-thickness: 0.06em; }
+  .q-status > span:not([hidden]) ~ .q-dates::before { content: "·"; margin: 0 10px; color: var(--g-300); text-decoration: none; display: inline-block; }
+  .q-dates { color: var(--g-500); }
+  .q-dates s { color: var(--g-500); text-decoration-color: var(--accent); }
   textarea#query::placeholder { color: var(--g-300); }
   textarea#query:hover { border: 0; }
   textarea#query:focus-visible { outline: none; border: 0; padding-bottom: 18px; box-shadow: inset 0 -2px 0 var(--accent); }
@@ -40,12 +49,6 @@
               display: grid; place-items: center; cursor: pointer; flex: none; }
   .asof-cal:hover { border-color: var(--accent); }
   .picker-proxy { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
-  .stripped { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 2px 0 14px; }
-  .stripped[hidden] { display: none; }
-  .stripped .label { color: var(--accent); }
-  .stripped-text { font-size: 20px; line-height: 1.3; letter-spacing: var(--track-tight); }
-  .stripped-text s { color: var(--g-500); text-decoration-line: line-through; text-decoration-color: var(--accent); text-decoration-thickness: 0.1em; }
-  .stripped .note { max-width: none; }
   .form-msg { margin: 0; padding: 10px 0; border-bottom: var(--rule-soft); font-size: var(--t-small); font-weight: 500; }
   .form-msg::before { content: "Missing question  "; font: 500 var(--t-label)/1 var(--sans); text-transform: uppercase; letter-spacing: var(--track-label); color: var(--accent); }
   .form-msg[hidden] { display: none; }
@@ -126,19 +129,20 @@
   .lvl4 { background: var(--accent); color: var(--paper); }
   .overlap-matrix table { table-layout: fixed; border-collapse: separate; border-spacing: 3px; margin: -3px; }
   .overlap-matrix th, .overlap-matrix td { border: 0; padding: 0; white-space: nowrap; }
-  .overlap-matrix thead th { font: 400 12px/1.3 var(--mono); text-transform: none; letter-spacing: 0; color: var(--g-500);
+  .overlap-matrix thead th { font: 400 12px/1.3 var(--mono); text-transform: none; letter-spacing: 0; color: var(--g-700);
                              text-align: center; padding-bottom: 8px; }
   .overlap-matrix thead th:first-child { width: 96px; }
-  .overlap-matrix tbody th { font: 400 12px/1.3 var(--mono); color: var(--g-500); text-align: left; padding-right: 12px; vertical-align: middle; }
+  .overlap-matrix tbody th { font: 400 12px/1.3 var(--mono); color: var(--g-700); text-align: left; padding-right: 12px; vertical-align: middle; }
   .overlap-matrix th.cur { color: var(--accent); }
   .overlap-matrix td { height: 52px; vertical-align: middle; text-align: center; font: 400 20px/1 var(--mono); letter-spacing: -0.03em; color: var(--ink); }
+  th .p10-max { font-weight: 400; color: var(--g-500); text-transform: none; letter-spacing: 0; }
   .overlap-matrix td .of { font-size: 12px; color: inherit; opacity: .55; letter-spacing: 0; }
   @media (max-width: 600px) {
     .overlap-matrix thead th:first-child { width: 80px; }
     .overlap-matrix td { height: 44px; font-size: 17px; }
     .overlap-matrix thead th { font-size: 10.5px; }
   }
-  .overlap-matrix td.self { background: repeating-linear-gradient(135deg, var(--g-100) 0 1px, transparent 1px 7px); }
+  .overlap-matrix td.self { background: repeating-linear-gradient(135deg, var(--g-200) 0 1px, transparent 1px 7px); }
   .pairs { margin: 4px 0 0; border-top: var(--rule-soft); }
   .pairs > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: var(--rule-soft); }
   .pairs dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: 14px; }
@@ -192,17 +196,14 @@
     <div class="q-head">
       <label for="query" class="label">Question</label>
       <p class="q-status" aria-live="polite">
-        <span id="q-picked" {% if not question %}hidden{% endif %}>Labeled question <span class="mono" id="q-picked-id">{{ qid }}</span>, scored against its relevance grades.<button type="button" class="linkbtn" id="q-clear">Clear</button></span>
         <span id="q-own" {% if question or not query %}hidden{% endif %}>Your own question. Results won't be scored.</span>
         <span id="q-none" {% if question or query %}hidden{% endif %}>Type a question, or browse the labeled ones below.</span>
+        <span class="q-dates" id="q-dates" hidden><s>Crossed-out</s> words aren't searched</span>
       </p>
     </div>
-    <textarea id="query" name="query" rows="1" placeholder="Will the unemployment rate rise above 4.3%?" spellcheck="false">{{ query }}</textarea>
-
-    <div class="stripped" id="stripped" hidden aria-live="polite">
-      <span class="label">Searched as</span>
-      <span class="stripped-text" id="stripped-text"></span>
-      <span class="note">Month, quarter and year words are dropped before searching; the as-of time decides which documents count.</span>
+    <div class="qbox" id="qbox">
+      <div class="qmirror" id="qmirror" aria-hidden="true"></div>
+      <textarea id="query" name="query" rows="1" placeholder="Will the unemployment rate rise above 4.3%?" spellcheck="false" aria-describedby="q-dates">{{ query }}</textarea>
     </div>
 
     <p id="form-msg" class="form-msg" role="alert" {% if not missing_query %}hidden{% endif %}>Type a question or pick one from the list below.</p>
@@ -216,7 +217,7 @@
           <button type="button" class="asof-cal" id="as_of_cal" aria-label="Pick a date and time">
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M.5 2.5h11v9H.5zM.5 5h11M3.5.5v3M8.5.5v3" fill="none" stroke="#111"/></svg>
           </button>
-          <input id="as_of_picker" class="picker-proxy" type="datetime-local" value="{{ as_of }}" tabindex="-1" aria-hidden="true">
+          <input id="as_of_picker" class="picker-proxy" type="text" value="{{ as_of }}" tabindex="-1" aria-hidden="true">
         </div>
         <input type="hidden" id="as_of" name="as_of" value="{{ as_of }}">
       </div>
@@ -263,11 +264,11 @@
     {% if compare.ranked %}
       <div class="section-head">
         <h2>System ranking</h2>
-        <p class="note">Ranked by NDCG@10 (↓) against this question's relevance grades{% if labels and labels.edited %} (the original question's grades, see the note below){% endif %}, searching what was published by {{ as_of_fmt }}. Click a row to switch systems.</p>
+        <p class="note">Click a row to switch systems.</p>
       </div>
       <div class="table-wrap">
         <table class="ranked">
-          <thead><tr><th>#</th><th>System</th><th class="sorted" aria-sort="descending">NDCG@10</th><th>P@10</th><th class="num">Grade 2 found</th></tr></thead>
+          <thead><tr><th>#</th><th>System</th><th class="sorted" aria-sort="descending">NDCG@10</th><th>P@10{% if compare.p10_max < 1 %} <span class="p10-max" title="Only {{ (compare.p10_max * 10)|round|int }} relevant doc{{ "s" if compare.p10_max != 0.1 }}, and P@10 always divides by 10">max {{ "%.2f"|format(compare.p10_max) }}</span>{% endif %}</th><th class="num">Grade 2 found</th></tr></thead>
           <tbody>
           {% for r in compare.ranked %}
             <tr class="click {{ 'current' if r.system == system }}" data-href="{{ r.href }}">
@@ -281,7 +282,6 @@
           </tbody>
         </table>
       </div>
-      <p class="note table-key">Both score columns run from 0 to 1 and each bar shows the number above it. Tied systems share a place. Scores always use each system's top 10, whatever the Results setting.</p>
     {% else %}
       <div class="section-head">
         <h2>Top 3 by system</h2>
@@ -347,7 +347,6 @@
             <button type="button" class="tip-btn" aria-label="What does Docs available mean?" aria-describedby="docs-tip">?</button>
             <span class="tip-body" id="docs-tip" role="tooltip">
               <span class="tip-p">How many of the {{ total_docs }} documents in the corpus were published at or before {{ as_of_fmt }}. Only these {{ eligible }} can be searched, so no system can return a document from the future.</span>
-              <span class="tip-p">Early-2025 as-of times have few documents, so a search can return fewer results than you asked for.</span>
             </span>
           </span>
         </dt><dd class="mono">{{ eligible }}<span class="of"> / {{ total_docs }}</span></dd></div>
@@ -385,12 +384,13 @@
       </div>
       {% endif %}
       <dl class="strip scores">
-        <div><dt class="label">P@10</dt><dd class="mono">{{ "%.2f"|format(labels.p10) if labels.metrics_valid else "—" }}</dd></div>
-        <div><dt class="label">NDCG@10</dt><dd class="mono">{{ "%.2f"|format(labels.ndcg10) if labels.metrics_valid else "—" }}</dd></div>
+        <div><dt class="label">P@10</dt><dd class="mono">{% if labels.metrics_valid %}{{ "%.2f"|format(labels.p10) }}{% if labels.p10_max < 1 %}<span class="of"> / max {{ "%.2f"|format(labels.p10_max) }}</span>{% endif %}{% else %}—{% endif %}</dd></div>
+        <div><dt class="label">NDCG@10</dt><dd class="mono">{{ "%.3f"|format(labels.ndcg10) if labels.metrics_valid else "—" }}</dd></div>
         <div><dt class="label">Relevant found</dt><dd class="mono">{{ labels.relevant_found }}<span class="of"> / {{ labels.relevant }}</span></dd></div>
         <div><dt class="label">Grade 2 found</dt><dd class="mono">{{ labels.top_found }}<span class="of"> / {{ labels.top }}</span></dd></div>
       </dl>
-      {% if not labels.metrics_valid %}<p class="note" style="margin-top: 8px">Set Results to 10 or more to see P@10 and NDCG@10.</p>{% endif %}
+      {% if not labels.metrics_valid %}<p class="note" style="margin-top: 8px">Set Results to 10 or more to see P@10 and NDCG@10.</p>
+      {% elif labels.p10_max < 1 %}<p class="note" style="margin-top: 8px">P@10 always divides by 10, and this question has only {{ (labels.p10_max * 10)|round|int }} relevant doc{{ "s" if labels.p10_max != 0.1 }}, so {{ "%.2f"|format(labels.p10_max) }} is the best any system can score.</p>{% endif %}
     {% endif %}
 
     {% if not hits %}<p class="statement">No documents were published before this as-of time.</p>{% endif %}
@@ -423,6 +423,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='vendor/flatpickr/flatpickr.min.js') }}"></script>
 <script>
   var form = document.getElementById("search-form");
   var qid = document.getElementById("qid");
@@ -441,8 +442,6 @@
   function clearMsg() { msg.hidden = true; form.classList.remove("missing"); }
   function renderStatus() {
     var own = !qid.value && query.value.trim();
-    document.getElementById("q-picked").hidden = !qid.value;
-    document.getElementById("q-picked-id").textContent = qid.value;
     document.getElementById("q-own").hidden = !own;
     document.getElementById("q-none").hidden = !!(qid.value || own);
   }
@@ -480,10 +479,6 @@
   }
   rows.forEach(function (r) { r.addEventListener("click", function () { pick(r); }); });
 
-  document.getElementById("q-clear").addEventListener("click", function () {
-    qid.value = ""; query.value = "";
-    markRows(); renderStatus(); filter(); autosize(); renderStripped(); query.focus();
-  });
 
   query.addEventListener("input", function () {
     if (!query.value.trim()) { qid.value = ""; markRows(); }  // an empty box can't stay linked to a hidden pick
@@ -496,11 +491,11 @@
   });
 
   // ---- as-of: edit the text directly, or use the calendar ----
-  function setAsOf(v) {
+  function setAsOf(v, fromCalendar) {
     asOf.value = v;
     asOfText.value = v.replace("T", " ");
     asOfText.setCustomValidity("");
-    try { picker.value = v; } catch (e) {}
+    if (calendar && !fromCalendar) calendar.setDate(v, false);
   }
   function readAsOf() {
     var v = asOfText.value.trim().replace(/\s+/, "T");
@@ -510,10 +505,24 @@
     return ok;
   }
   asOfText.addEventListener("input", readAsOf);
+  // The calendar (flatpickr, themed in static/flatpickr-asof.css) writes to the hidden proxy
+  // input and opens below the as-of field. It works on plain "YYYY-MM-DDTHH:MM" strings with no
+  // time-zone conversion, so what you pick is the UTC time you see.
+  var calendar = window.flatpickr ? flatpickr(picker, {
+    enableTime: true, time_24hr: true, minuteIncrement: 1,
+    dateFormat: "Y-m-d\\TH:i", defaultDate: asOf.value || null,
+    clickOpens: false, monthSelectorType: "static",
+    positionElement: asOfText, disableMobile: true,
+    ignoredFocusElements: [document.getElementById("as_of_cal")],  // so the button toggles instead of close-then-reopen
+    // onValueUpdate fires right away (day click, time blur/arrows); onChange is debounced for time edits
+    onValueUpdate: function (dates, str) { if (str) setAsOf(str, true); },
+    onChange: function (dates, str) { if (str) setAsOf(str, true); }
+  }) : null;
   document.getElementById("as_of_cal").addEventListener("click", function () {
-    try { picker.value = asOf.value; picker.showPicker(); } catch (e) { asOfText.focus(); asOfText.select(); }
+    if (!calendar) { asOfText.focus(); asOfText.select(); return; }
+    if (readAsOf()) calendar.setDate(asOf.value, false);  // start from whatever was typed
+    calendar.toggle();
   });
-  picker.addEventListener("change", function () { if (picker.value) setAsOf(picker.value.slice(0, 16)); });
 
   // ---- submit ----
   function ready() {
@@ -527,29 +536,33 @@
   }
   form.addEventListener("submit", function (e) { if (!ready()) e.preventDefault(); });
 
-  // Show which date words the search drops: same regex and fallback as clean_query()/query_parts() in Python.
+  // Strike through, inside the box, the date words the search drops: same regex and fallback as clean_query() in Python.
+  // The textarea's own text is transparent; the mirror div behind it draws the same text with the date words marked.
   var DATE_RE = new RegExp({{ date_pattern|tojson }}, "gi");
-  var strippedBox = document.getElementById("stripped");
-  var strippedText = document.getElementById("stripped-text");
+  var qbox = document.getElementById("qbox");
+  var mirror = document.getElementById("qmirror");
+  var datesNote = document.getElementById("q-dates");
   function renderStripped() {
-    var text = query.value.trim();
+    var text = query.value;
     var kept = text.replace(DATE_RE, " ").trim();
     // nothing removed, or everything would be (then the search keeps the original text)
-    if (!text || !kept || kept === text) { strippedBox.hidden = true; return; }
-    strippedText.textContent = "";
+    var marking = !!kept && kept !== text.trim();
+    mirror.textContent = "";
     var last = 0, m;
     DATE_RE.lastIndex = 0;
-    while ((m = DATE_RE.exec(text))) {
-      strippedText.appendChild(document.createTextNode(text.slice(last, m.index)));
+    while (marking && (m = DATE_RE.exec(text))) {
+      if (!m[0]) { DATE_RE.lastIndex++; continue; }
+      mirror.appendChild(document.createTextNode(text.slice(last, m.index)));
       var s = document.createElement("s");
-      s.title = "removed before searching";
       s.textContent = m[0];
-      strippedText.appendChild(s);
+      mirror.appendChild(s);
       last = m.index + m[0].length;
     }
-    strippedText.appendChild(document.createTextNode(text.slice(last)));
-    strippedBox.hidden = false;
+    mirror.appendChild(document.createTextNode(text.slice(last) + "\u200b"));  // keeps a trailing newline's height
+    datesNote.hidden = !marking;
   }
+  qbox.classList.add("live");
+  query.addEventListener("scroll", function () { mirror.scrollTop = query.scrollTop; });
 
   markRows(); filter(); autosize(); renderStripped();
   window.addEventListener("resize", autosize);
