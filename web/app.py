@@ -318,6 +318,7 @@ def index():
         "k": k, "max_results": max_results, "qid": qid if question else "", "query": query, "as_of": as_of_input,
         "question": question, "hits": None, "compare": None, "labels": None, "error": None,
         "missing_query": False,
+        "date_pattern": _DATE_TOKENS.pattern,  # the page previews which date words clean_query() drops
     }
     if not query:
         # A bare "/" is the first visit. Any submitted form field means Search was pressed with

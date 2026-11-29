@@ -28,24 +28,26 @@
       <span class="num-label">01</span>
       <h2>Overall</h2>
       <p class="note"><b>NDCG@10</b> uses the 0/1/2 grades and rewards putting the best docs first. <b>P@10</b> is the share of the top 10 graded 1 or 2.</p>
-      <p class="note"><b>Grade 2 found</b> counts "directly informs" docs in the top 10, summed over all questions. <b>Best on</b> counts questions where the system has the highest NDCG@10; ties count for every tied system.</p>
+      <p class="note"><b>Grade 2 found:</b> {{ lb.top_total }} documents across the {{ lb.n }} questions are graded 2, "directly informs". This is how many of them the system ranked in its top 10.</p>
+      <p class="note"><b>Questions won:</b> how many of the {{ lb.n }} questions the system had the highest NDCG@10 on. A tie counts as a win for each tied system, so the column can add up to more than {{ lb.n }}.</p>
     </div>
     <div class="span-main table-wrap">
       <table class="ranked">
-        <thead><tr><th>#</th><th>System</th><th>NDCG@10</th><th class="num">P@10</th><th class="num">Grade 2 found</th><th class="num">Best on</th></tr></thead>
+        <thead><tr><th>#</th><th>System</th><th class="sorted" aria-sort="descending">NDCG@10</th><th>P@10</th><th class="num">Grade 2 found</th><th class="num">Questions won</th></tr></thead>
         <tbody>
         {% for r in lb.overall %}
           <tr>
             <td class="rank {{ 'first' if r.place == 1 }}">{{ r.place }}</td>
             <td class="sys">{{ systems[r.system] }}<span class="key">{{ r.system }}</span></td>
-            <td class="bar"><div class="bar-cell"><span class="bar-track"><span class="bar-fill" style="--v: {{ '%.4f'|format(r.ndcg10) }}"></span></span><span class="val {{ 'best' if r.best.ndcg }}">{{ "%.3f"|format(r.ndcg10) }}</span></div></td>
-            <td class="num {{ 'best' if r.best.p10 }}">{{ "%.3f"|format(r.p10) }}</td>
+            <td class="metric sorted"><span class="val {{ 'best' if r.best.ndcg }}">{{ "%.3f"|format(r.ndcg10) }}</span><span class="bar-track"><span class="bar-fill" style="--v: {{ '%.4f'|format(r.ndcg10) }}"></span></span></td>
+            <td class="metric"><span class="val {{ 'best' if r.best.p10 }}">{{ "%.3f"|format(r.p10) }}</span><span class="bar-track"><span class="bar-fill" style="--v: {{ '%.4f'|format(r.p10) }}"></span></span></td>
             <td class="num {{ 'best' if r.best.top }}">{{ r.top_found }}/{{ lb.top_total }}</td>
             <td class="num {{ 'best' if r.best.wins }}">{{ r.wins }}/{{ lb.n }}</td>
           </tr>
         {% endfor %}
         </tbody>
       </table>
+      <p class="note table-key">Ranked by NDCG@10 (↓). Both score columns run from 0 to 1 and each bar shows the number above it. Bold marks the best value in each column.</p>
     </div>
   </section>
 
