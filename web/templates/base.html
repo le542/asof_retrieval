@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}AsOf Search{% endblock %}</title>
+<link rel="preload" href="{{ url_for('static', filename='fonts/InstrumentSans-latin-var.woff2') }}" as="font" type="font/woff2" crossorigin>
+<style>
+  /* Self-hosted fonts (web/static/fonts, SIL OFL 1.1), so the page makes no external requests.
+     Latin subset only; anything outside it falls back to the next font in the stack. */
+  @font-face { font-family: "Instrument Sans"; font-style: normal; font-weight: 400 700; font-display: swap;
+               src: url("{{ url_for('static', filename='fonts/InstrumentSans-latin-var.woff2') }}") format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap;
+               src: url("{{ url_for('static', filename='fonts/IBMPlexMono-400-latin.woff2') }}") format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap;
+               src: url("{{ url_for('static', filename='fonts/IBMPlexMono-500-latin.woff2') }}") format("woff2"); }
+
+  /* ---------- tokens ---------- */
+  :root {
+    /* type */
+    --sans: "Instrument Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    --t-label: 11px;    /* uppercase labels */
+    --t-small: 13px;    /* meta, notes */
+    --t-body: 15px;
+    --t-title: 19px;    /* result titles, section heads */
+    --t-lead: 22px;     /* intro sentences */
+    --t-statement: clamp(26px, 2.6vw, 36px);  /* query used, page titles */
+    --t-hero: clamp(44px, 6.4vw, 104px);      /* the as-of time */
+    --track-tight: -0.025em;
+    --track-display: -0.04em;
+    --track-label: 0.07em;
+
+    /* color: paper, ink, one gray ramp, one accent */
+    --paper: #ffffff;
+    --ink: #111111;
+    --g-700: #444444;
+    --g-500: #737373;   /* lowest gray used for text (4.7:1 on paper) */
+    --g-300: #b8b8b8;
+    --g-200: #dcdcdc;
+    --g-100: #efefef;
+    --g-50:  #f7f7f7;
+    --accent: #b95a3e;  /* muted red-orange (4.6:1 on paper): as-of time, removed dates, selected/active only */
+
+    /* space and grid */
+    --gutter: 28px;
+    --col-gap: 24px;
+    --rule: 1px solid var(--ink);
+    --rule-soft: 1px solid var(--g-200);
+  }
+
+  /* ---------- base ---------- */
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font: 400 var(--t-body)/1.5 var(--sans); font-feature-settings: "ss01"; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  h1, h2, h3, h4 { font-weight: 500; letter-spacing: var(--track-tight); margin: 0; }
+  p { margin: 0; }
+  .mono, code { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  code { font-size: 0.92em; }
+  .label { font: 500 var(--t-label)/1.3 var(--sans); text-transform: uppercase; letter-spacing: var(--track-label); color: var(--g-500); }
+  .note { color: var(--g-500); font-size: var(--t-small); line-height: 1.5; max-width: 68ch; }
+  .note b { color: var(--ink); font-weight: 500; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- header / nav ---------- */
+  .site-head { display: flex; align-items: baseline; gap: 32px; padding: 18px var(--gutter) 16px; border-bottom: var(--rule); }
+  .brand { font-size: 22px; font-weight: 600; letter-spacing: var(--track-display); text-decoration: none; margin-right: auto; }
+  .site-head nav { display: flex; gap: 32px; }
+  .site-head nav a { font-size: 17px; text-decoration: none; padding-bottom: 3px; border-bottom: 2px solid transparent; }
+  .site-head nav a:hover { border-bottom-color: var(--ink); }
+  .site-head nav a.active { border-bottom-color: var(--accent); }
+
+  /* ---------- 12-column grid ---------- */
+  main { padding: 0 var(--gutter) 96px; max-width: 1760px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--col-gap); }
+  .span-side { grid-column: 1 / span 4; }
+  .span-main { grid-column: 5 / -1; }
+  @media (min-width: 1280px) {
+    .span-side { grid-column: 1 / span 3; }
+    .span-main { grid-column: 5 / -1; }   /* column 4 stays empty: the asymmetric gap */
+  }
+  @media (max-width: 900px) {
+    :root { --gutter: 16px; }
+    .span-side, .span-main { grid-column: 1 / -1; }
+  }
+
+  /* ---------- form controls ---------- */
+  .field { display: grid; gap: 6px; }
+  .field label { display: block; }
+  .hint { text-transform: none; letter-spacing: 0; color: var(--g-500); font-weight: 400; }
+  select, input, textarea { font: inherit; color: var(--ink); background: transparent; border: 0; border-bottom: var(--rule);
+                            border-radius: 0; padding: 6px 0 7px; width: 100%; -webkit-appearance: none; appearance: none; }
+  select:hover, input:hover, textarea:hover { border-bottom-color: var(--accent); }
+  select:focus-visible, input:focus-visible, textarea:focus-visible { outline: none; border-bottom: 2px solid var(--accent); padding-bottom: 6px; }
+  select { padding-right: 22px; cursor: pointer; text-overflow: ellipsis;
+           background: no-repeat right 2px center / 10px 6px
+             url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23111' stroke-width='1.3'/%3E%3C/svg%3E"); }
+  textarea { resize: vertical; min-height: 64px; line-height: 1.4; font-size: 17px; letter-spacing: -0.01em; }
+  input[type=datetime-local], input[type=number] { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  input[type=datetime-local] { position: relative; min-height: 36px;
+    background: no-repeat right 2px center / 12px 12px
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M.5 2.5h11v9H.5zM.5 5h11M3.5.5v3M8.5.5v3' fill='none' stroke='%23111'/%3E%3C/svg%3E"); }
+  input[type=datetime-local]::-webkit-calendar-picker-indicator { opacity: 0; cursor: pointer; width: 18px; height: 18px; }
+  input[type=datetime-local]::-webkit-datetime-edit { padding: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+  input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .btn { display: flex; justify-content: space-between; align-items: center; width: 100%; font: 500 16px/1 var(--sans);
+         padding: 15px 16px; border: 0; border-radius: 0; background: var(--ink); color: var(--paper); cursor: pointer; }
+  .btn:hover { background: var(--accent); }
+  .btn span[aria-hidden] { font-size: 18px; transition: transform .15s; }
+  .btn:hover span[aria-hidden] { transform: translateX(3px); }
+
+  /* ---------- ruled strips (label over value) ---------- */
+  .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-top: var(--rule); border-bottom: var(--rule-soft); margin: 0; }
+  .strip > div { padding: 12px 16px 14px 0; }
+  .strip > div + div { padding-left: 16px; border-left: var(--rule-soft); }
+  .strip dt { display: flex; align-items: center; gap: 6px; }
+  .strip dd { margin: 6px 0 0; font-size: 20px; letter-spacing: var(--track-tight); line-height: 1.2; }
+  .strip dd.mono { font-size: 22px; letter-spacing: -0.02em; }
+  .strip dd .of { color: var(--g-500); }
+  @media (max-width: 600px) {
+    .strip { grid-template-columns: 1fr 1fr; }
+    .strip > div:nth-child(odd) { padding-left: 0; border-left: 0; }
+    .strip > div:nth-child(n+3) { border-top: var(--rule-soft); }
+  }
+
+  /* ---------- tooltip ---------- */
+  .tip { position: relative; display: inline-flex; vertical-align: middle; }
+  .tip-btn { width: 15px; height: 15px; padding: 0; border: 1px solid var(--g-500); border-radius: 0; background: var(--paper);
+             color: var(--g-700); font: 500 10px/13px var(--mono); cursor: help; }
+  .tip-btn:hover, .tip-btn:focus-visible { border-color: var(--accent); color: var(--accent); }
+  .tip-body { display: none; position: absolute; z-index: 10; top: 22px; left: -8px; width: min(400px, calc(100vw - 32px));
+              background: var(--paper); color: var(--ink); border: var(--rule); padding: 12px 14px;
+              font: 400 var(--t-small)/1.5 var(--sans); text-transform: none; letter-spacing: 0; text-align: left; }
+  .tip:hover .tip-body, .tip-btn:focus + .tip-body { display: block; }
+  .tip-left .tip-body { left: auto; right: -8px; }
+  .tip-p { display: block; }
+  .tip-p + .tip-p { margin-top: 8px; }
+
+  /* ---------- tables ---------- */
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { border-collapse: collapse; width: 100%; font-size: var(--t-body); }
+  th, td { padding: 11px 14px 11px 0; text-align: left; border-bottom: var(--rule-soft); white-space: nowrap; vertical-align: baseline; }
+  th:last-child, td:last-child { padding-right: 0; }
+  thead th { font: 500 var(--t-label)/1.3 var(--sans); text-transform: uppercase; letter-spacing: var(--track-label);
+             color: var(--g-500); border-bottom: var(--rule); padding-top: 0; }
+  td.num, th.num { text-align: right; }
+  td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--g-700); }
+  td.best { color: var(--ink); font-weight: 500; }
+  td.dim { color: var(--g-300); }
+  .yes { color: var(--ink); font-weight: 500; }
+  .no { color: var(--g-500); }
+  table.ranked td { vertical-align: middle; }
+  td.rank { font: 400 30px/1 var(--mono); letter-spacing: -0.04em; color: var(--g-300); width: 56px; padding-top: 14px; padding-bottom: 14px; vertical-align: middle; }
+  td.rank.first { color: var(--ink); }
+  td.sys { font-size: 17px; letter-spacing: -0.01em; vertical-align: middle; }
+  td.sys .key { display: block; font: 400 12px/1.3 var(--mono); color: var(--g-500); letter-spacing: 0; margin-top: 2px; }
+  /* 0-1 metrics: each value sits directly on its own bar (same 0-1 scale), so a bar can't be
+     read as belonging to the neighbouring number. The sort column is the dark one. */
+  td.metric { width: 24%; min-width: 120px; padding-right: 32px; }
+  td.metric .val { display: block; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--g-700); }
+  td.metric .val.best { color: var(--ink); font-weight: 500; }
+  .bar-track { display: block; height: 3px; margin-top: 7px; background: var(--g-100); }
+  .bar-fill { display: block; height: 3px; width: calc(var(--v) * 100%); background: var(--g-300); }
+  td.metric.sorted .bar-fill { background: var(--ink); }
+  th.sorted { color: var(--ink); }
+  th.sorted::after { content: " ↓"; color: var(--accent); }
+  .table-key { margin-top: 10px; }
+  @media (max-width: 600px) {
+    td.metric { width: auto; min-width: 64px; padding-right: 14px; }
+    td.rank { width: 36px; font-size: 24px; }
+    td.sys { white-space: normal; font-size: 15px; }
+    td.sys .showing { display: block; margin: 4px 0 0; }
+  }
+  /* clickable rows: a 1px rule above and below on hover, no fill */
+  tr.click { cursor: pointer; }
+  tr.click td { box-shadow: inset 0 1px 0 transparent; }
+  tr.click:hover td { box-shadow: inset 0 1px 0 var(--ink), inset 0 -1px 0 var(--ink); }
+  tr.current td.rank { color: var(--accent); }
+  tr.current td.metric.sorted .bar-fill { background: var(--accent); }
+  a.rowlink { text-decoration: none; }
+  .showing { font: 500 var(--t-label)/1 var(--sans); text-transform: uppercase; letter-spacing: var(--track-label); color: var(--accent); margin-left: 10px; white-space: nowrap; }
+
+  /* ---------- page sections ---------- */
+  .page-title { font-size: clamp(40px, 5vw, 72px); letter-spacing: var(--track-display); line-height: 1; font-weight: 500; }
+  .lead { font-size: var(--t-lead); line-height: 1.3; letter-spacing: -0.015em; color: var(--g-700); max-width: 36ch; }
+  .section { padding: 40px 0 0; }
+  .section-head { margin-bottom: 18px; display: grid; gap: 6px; }
+  .section-head h2 { font-size: var(--t-title); }
+</style>
+{% block head %}{% endblock %}
+</head>
+<body>
+<header class="site-head">
+  <a class="brand" href="/">AsOf</a>
+  <nav aria-label="Main">
+    <a href="/" id="nav-search" class="{{ 'active' if page == 'search' }}">Search</a>
+    <a href="/leaderboard" class="{{ 'active' if page == 'leaderboard' }}">Leaderboard</a>
+  </nav>
+</header>
+<main>
+  {% block content %}{% endblock %}
+</main>
+<script>
+  // The nav "Search" link goes back to this tab's last search (saved by index.html).
+  // The "AsOf" brand link stays a bare "/" for starting fresh.
+  try {
+    var last = sessionStorage.getItem("asof:lastSearch");
+    if (last) document.getElementById("nav-search").href = "/" + last;
+  } catch (e) {}
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

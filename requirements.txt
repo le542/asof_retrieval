@@ -4,3 +4,6 @@ trafilatura
 pyserini
 anthropic
 sentence-transformers
+flask
+scipy
+numpy
